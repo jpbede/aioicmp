@@ -1,0 +1,166 @@
+[project]
+name = "aioicmp"
+version = "0.0.0"
+description = "Fully asynchronous ICMP echo (ping) for asyncio that never blocks the event loop"
+authors = [{ name = "Jan-Philipp Benecke", email = "jan-philipp@bnck.me" }]
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Framework :: AsyncIO",
+  "Intended Audience :: Developers",
+  "Natural Language :: English",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: System :: Networking :: Monitoring",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+dependencies = [
+  "aiodns>=3.6.1",
+]
+
+[project.urls]
+Repository = "https://github.com/jpbede/aioicmp"
+"Bug Tracker" = "https://github.com/jpbede/aioicmp/issues"
+Changelog = "https://github.com/jpbede/aioicmp/releases"
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80
+
+[tool.coverage.run]
+plugins = ["covdefaults"]
+source = ["aioicmp"]
+
+[tool.mypy]
+platform = "linux"
+python_version = "3.12"
+follow_imports = "normal"
+ignore_missing_imports = true
+check_untyped_defs = true
+disallow_any_generics = true
+disallow_incomplete_defs = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+strict_optional = true
+warn_incomplete_stub = true
+warn_no_return = true
+warn_redundant_casts = true
+warn_return_any = true
+warn_unused_configs = true
+warn_unused_ignores = true
+
+[tool.pylint.MASTER]
+ignore = [
+  "tests",
+]
+
+[tool.pylint.BASIC]
+good-names = [
+  "_",
+  "ex",
+  "fp",
+  "i",
+  "id",
+  "j",
+  "k",
+  "on",
+  "Run",
+  "T",
+]
+
+[tool.pylint."MESSAGES CONTROL"]
+disable = [
+  "duplicate-code",
+  "format",
+  "unsubscriptable-object",
+  "too-many-instance-attributes",
+  "too-many-arguments",
+  "too-many-positional-arguments",
+  "too-many-public-methods",
+  "too-few-public-methods",
+  "wrong-import-order",
+]
+
+[tool.pylint.SIMILARITIES]
+ignore-imports = true
+
+[tool.pylint.FORMAT]
+max-line-length = 88
+
+[tool.pytest.ini_options]
+addopts = "--cov"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "network: sends real ICMP packets over loopback",
+]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+ignore = [
+  "ANN401", # Opinioated warning on disallowing dynamically typed expressions
+  "D203", # Conflicts with other rules
+  "D213", # Conflicts with other rules
+  "D417", # False positives in some occasions
+  "PLR2004", # Just annoying, not really useful
+  "PLR0913", # Too many arguments
+  "COM812", # avoid conflicts
+  "COM819", # avoid conflicts
+  "ISC001", # avoid conflicts
+  "ISC002", # avoid conflicts
+  "CPY001", # ignore missing copyright header
+  "ASYNC109", # per-echo timeouts are part of the public API on purpose
+]
+select = ["ALL"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "SLF001", "PLR2004", "D", "ANN", "FBT", "ARG", "ASYNC110"]
+[tool.ruff.lint.flake8-pytest-style]
+fixture-parentheses = false
+mark-parentheses = false
+
+[tool.ruff.lint.isort]
+known-first-party = ["aioicmp"]
+force-sort-within-sections = true
+split-on-trailing-comma = false
+combine-as-imports = true
+
+[tool.ruff.lint.mccabe]
+max-complexity = 25
+
+[tool.uv.build-backend]
+module-root = ""
+
+[build-system]
+build-backend = "uv_build"
+requires = ["uv_build>=0.10.7,<0.11"]
+
+[dependency-groups]
+dev = [
+    "blockbuster==1.5.29",
+    "codespell==2.4.3",
+    "covdefaults==2.3.0",
+    "coverage[toml]==7.18.0",
+    "mypy==2.4.1",
+    "pre-commit-hooks==6.0.0",
+    "prek==0.6.1",
+    "pylint==4.1.5",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+    "yamllint==1.38.0",
+]
