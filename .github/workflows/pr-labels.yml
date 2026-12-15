@@ -15,6 +15,9 @@ jobs:
   pr_labels:
     name: Verify
     runs-on: ubuntu-latest
+    permissions:
+      # read permission is required to read the labels of the pull request
+      pull-requests: read
     steps:
       - name: 🏷 Verify PR has a valid label
         uses: jesusvasquez333/verify-pr-label-action@v1.4.0

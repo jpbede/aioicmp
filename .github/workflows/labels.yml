@@ -15,6 +15,10 @@ jobs:
     name: ♻️ Sync labels
     runs-on: ubuntu-latest
     permissions:
+      # read permission is required to check out a private repository
+      contents: read
+      # labels are managed through the issues API
+      issues: write
       pull-requests: write
     steps:
       - name: ⤵️ Check out code from GitHub
