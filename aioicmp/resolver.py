@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import socket
 from typing import Protocol
@@ -47,8 +48,48 @@ def parse_ip_literal(
     return host, ip_family
 
 
+def is_mdns_name(host: str) -> bool:
+    """Return True if ``host`` is a multicast DNS name (``.local``)."""
+    return host.rstrip(".").lower().endswith(".local")
+
+
+async def _resolve_system(
+    host: str, family: socket.AddressFamily | None
+) -> tuple[str, socket.AddressFamily]:
+    """Resolve ``host`` with the system resolver in the default executor.
+
+    c-ares cannot do multicast DNS, but the system resolver can (mDNSResponder
+    on macOS, nss-mdns on Linux).
+    """
+    loop = asyncio.get_running_loop()
+    try:
+        infos = await loop.getaddrinfo(
+            host, None, family=family or socket.AF_UNSPEC, type=socket.SOCK_DGRAM
+        )
+    except (OSError, UnicodeError) as err:
+        msg = f"Cannot resolve {host}: {err}"
+        raise NameLookupError(msg) from err
+
+    infos = [info for info in infos if info[0] in _FAMILIES]
+    if not infos:
+        msg = f"Cannot resolve {host}: no usable address"
+        raise NameLookupError(msg)
+    infos.sort(key=lambda info: info[0] != socket.AF_INET)
+    info_family, _, _, _, (ip, *extra) = infos[0]
+    address = str(ip)
+    if info_family == socket.AF_INET:
+        return address, socket.AF_INET
+    if len(extra) == 3 and isinstance(scope_id := extra[2], int) and scope_id:
+        # Link-local addresses, common for mDNS, need the scope to be sent to.
+        return f"{address}%{scope_id}", socket.AF_INET6
+    return address, socket.AF_INET6
+
+
 class AiodnsResolver:
-    """Resolver backed by c-ares via aiodns: no thread pool, no blocking calls.
+    """Resolver backed by c-ares via aiodns: no blocking calls.
+
+    ``.local`` names are resolved by the system resolver in the default
+    executor, because c-ares cannot do multicast DNS.
 
     Pass an existing ``aiodns.DNSResolver`` to share it (it will not be closed),
     otherwise one is created on first use and closed with :meth:`close`.
@@ -65,6 +106,8 @@ class AiodnsResolver:
         """Resolve ``host``; IPv4 is preferred when ``family`` is None."""
         if (literal := parse_ip_literal(host, family)) is not None:
             return literal
+        if is_mdns_name(host):
+            return await _resolve_system(host, family)
         if self._resolver is None:
             self._resolver = aiodns.DNSResolver()
         try:

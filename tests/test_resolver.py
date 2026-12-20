@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from types import SimpleNamespace
 
@@ -9,7 +10,7 @@ from aiodns.error import DNSError
 import pytest
 
 from aioicmp import AiodnsResolver, NameLookupError
-from aioicmp.resolver import parse_ip_literal
+from aioicmp.resolver import is_mdns_name, parse_ip_literal
 
 
 class FakeDNS:
@@ -104,3 +105,89 @@ async def test_owned_resolver_is_created_lazily_and_closed(monkeypatch) -> None:
     assert await resolver.resolve("example.com") == ("192.0.2.1", socket.AF_INET)
     await resolver.close()
     assert dns.closed
+
+
+def test_is_mdns_name() -> None:
+    assert is_mdns_name("printer.local")
+    assert is_mdns_name("Printer.LOCAL.")
+    assert not is_mdns_name("printer.lan")
+    assert not is_mdns_name("local")
+    assert not is_mdns_name("example.localhost")
+
+
+def addrinfo(family, sockaddr):
+    return (family, socket.SOCK_DGRAM, 17, "", sockaddr)
+
+
+@pytest.fixture
+def system_dns(monkeypatch):
+    """Replace the loop's getaddrinfo and record its calls."""
+    calls: list[tuple[str, int]] = []
+    result: dict[str, object] = {"infos": []}
+
+    async def getaddrinfo(_loop, host, port, *, family=0, type=0, **_kwargs):  # noqa: A002
+        calls.append((host, family))
+        if isinstance(result["infos"], Exception):
+            raise result["infos"]
+        return result["infos"]
+
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", getaddrinfo)
+    return SimpleNamespace(calls=calls, result=result)
+
+
+@pytest.mark.parametrize(
+    ("infos", "family", "expected"),
+    [
+        pytest.param(
+            [
+                addrinfo(socket.AF_INET6, ("fe80::1", 0, 0, 4)),
+                addrinfo(socket.AF_INET, ("192.168.1.20", 0)),
+            ],
+            None,
+            ("192.168.1.20", socket.AF_INET),
+            id="prefers_ipv4",
+        ),
+        pytest.param(
+            [addrinfo(socket.AF_INET6, ("fe80::1", 0, 0, 4))],
+            socket.AF_INET6,
+            ("fe80::1%4", socket.AF_INET6),
+            id="link_local_keeps_scope",
+        ),
+        pytest.param(
+            [addrinfo(socket.AF_INET6, ("2001:db8::1", 0, 0, 0))],
+            None,
+            ("2001:db8::1", socket.AF_INET6),
+            id="global_ipv6",
+        ),
+    ],
+)
+async def test_mdns_uses_system_resolver(system_dns, infos, family, expected) -> None:
+    dns = FakeDNS()
+    system_dns.result["infos"] = infos
+    resolver = AiodnsResolver(dns)  # type: ignore[arg-type]
+    assert await resolver.resolve("printer.local", family) == expected
+    assert system_dns.calls == [("printer.local", family or socket.AF_UNSPEC)]
+    assert dns.calls == []
+
+
+async def test_unicast_names_skip_system_resolver(system_dns) -> None:
+    dns = FakeDNS([node(socket.AF_INET, (b"192.0.2.1", 0))])
+    resolver = AiodnsResolver(dns)  # type: ignore[arg-type]
+    assert await resolver.resolve("printer.lan") == ("192.0.2.1", socket.AF_INET)
+    assert system_dns.calls == []
+
+
+@pytest.mark.parametrize(
+    ("infos", "match"),
+    [
+        pytest.param(
+            socket.gaierror(socket.EAI_NONAME, "not known"), "not known", id="error"
+        ),
+        pytest.param([], "no usable", id="empty"),
+    ],
+)
+async def test_mdns_lookup_errors(system_dns, infos, match) -> None:
+    system_dns.result["infos"] = infos
+    resolver = AiodnsResolver(FakeDNS())  # type: ignore[arg-type]
+    with pytest.raises(NameLookupError, match=match):
+        await resolver.resolve("printer.local")
