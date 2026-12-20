@@ -3,7 +3,9 @@
 Fully asynchronous ICMP echo (ping) for `asyncio`. It never blocks the event loop.
 
 - **No blocking DNS.** Hostnames are resolved with c-ares through [aiodns], with no
-  sync `getaddrinfo` and no thread pool. IP literals skip DNS entirely.
+  sync `getaddrinfo` on the event loop. IP literals skip DNS entirely. c-ares cannot
+  do multicast DNS, so `.local` names are resolved by the system resolver in the
+  default executor.
 - **No blocking I/O.** Sockets are non-blocking and driven by `loop.add_reader`.
   There are no `/proc` reads and no `time.sleep`.
 - **One socket for many hosts.** A `Pinger` keeps one ICMP socket per address family
